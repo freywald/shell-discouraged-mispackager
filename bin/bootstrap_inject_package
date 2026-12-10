@@ -39,6 +39,8 @@ if ! declare -p registered_handlers &>"/dev/null"; then
 	declare -A registered_handlers=()
 fi
 
+_shell_discouraged_mispackager_package_skipped=false
+
 function bootstrap_inject_package() {
 	local url="$1" destination="$2"
 	shift 2 ||:
@@ -144,6 +146,7 @@ function bootstrap_inject_package() {
 			__info "moved incomplete %s -> %s" "$destination" "$archived"
 		else
 			__info "Bootstrapping %s not necessary… skipped." "$project_name"
+			_shell_discouraged_mispackager_package_skipped=true
 			# Ensure the marker exists even if settings were deleted
 			if [[ ! -f "$settings_file" ]]; then
 				{
@@ -214,6 +217,7 @@ EOF
 
 		[[ -d "$temporary_directory" ]] && rm --recursive --force -- "$temporary_directory"
 		__info "bootstrapped %s to %s" "$project_name" "$destination"
+		_shell_discouraged_mispackager_package_skipped=false
 	fi
 
 	installed_paths["$project_name"]="$destination"
