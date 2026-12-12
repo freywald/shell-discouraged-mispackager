@@ -91,9 +91,17 @@ function initialize_project() {
 	if [[ -n "$bootstrap_inject_file_sha256" ]]; then
 		actual="$(sha256sum -- "$bootstrap_inject_file" | awk '{print $1}')" || exit 1
 		if [[ "$actual" != "$bootstrap_inject_file_sha256" ]]; then
-			printf "sha256 mismatch for %s\n  expected: %s\n  got:      %s\n" "$bootstrap_inject_file" "$bootstrap_inject_file_sha256" "$actual"
-			printf "ex10dead-project needs to be updated and republished (the pinned bootstrap hash does not match the current sources).\n"
-			exit 1
+			__info "bootstrap hash mismatch, re-fetching configuration"
+			rm -f -- "$project_file_configuration"
+			curl --fail --location --retry 3 --retry-delay 2 --output "$project_file_configuration" -- "$ex10dead_project_install_url.configuration" || exit 1
+			source -- "$project_file_configuration" || exit 1
+
+			actual="$(sha256sum -- "$bootstrap_inject_file" | awk '{print $1}')" || exit 1
+			if [[ "$actual" != "$bootstrap_inject_file_sha256" ]]; then
+				printf "sha256 mismatch for %s\n  expected: %s\n  got:      %s\n" "$bootstrap_inject_file" "$bootstrap_inject_file_sha256" "$actual"
+				printf "ex10dead-project needs to be updated and republished (the pinned bootstrap hash does not match the current sources).\n"
+				exit 1
+			fi
 		fi
 		printf "sha256 verified for %s\n" "$bootstrap_inject_file"
 	fi
@@ -113,7 +121,7 @@ function initialize_project() {
 	bootstrap_inject_package "$shell_discouraged_mispackager_url" "$installation_root/core/" --sha256="$shell_discouraged_mispackager_sha256" || exit 1
 
 	if ! $_shell_discouraged_mispackager_package_skipped; then
-		exit "$EXIT_BOOTSTRAP_RESTART"
+		return "$EXIT_BOOTSTRAP_RESTART"
 	fi
 
 	printf "sha256 verified for %s\n" "./$__shell_discouraged_mispackager_package_path/bin/install-discouraged-packages"
