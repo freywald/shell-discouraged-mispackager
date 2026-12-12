@@ -182,7 +182,7 @@ function bootstrap_inject_package() {
 				if ! $update; then
 					__info "the pinned hash may be outdated; run with --update, or republish the package with the current hash"
 				else
-					__info "hash mismatch on --update; the package or its configuration needs to be republished"
+					__warn "hash mismatch on --update; the package or its configuration needs to be republished"
 				fi
 				__error "sha256 mismatch for %s: expected %s, got %s" "$project_name" "$sha256" "$actual"
 				local_exit_failsafe
