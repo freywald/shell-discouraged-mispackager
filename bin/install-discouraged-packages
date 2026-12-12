@@ -190,7 +190,7 @@ function update_pin_commit() {
 
 	local temporary
 	temporary="$(__create_temporary_file)"
-	local current="" seen_commit=false line
+	local current="" seen_commit=false found_name=false line
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		if [[ "$line" =~ ^#\ name=([A-Za-z0-9_]+)$ ]]; then
 			if [[ -n "$current" && "$current" == "$name" && "$seen_commit" == false ]]; then
@@ -198,6 +198,7 @@ function update_pin_commit() {
 			fi
 			current="${BASH_REMATCH[1]}"
 			seen_commit=false
+			[[ "$current" == "$name" ]] && found_name=true
 			printf '%s\n' "$line" >> "$temporary"
 		elif [[ "$current" == "$name" && "$line" =~ ^#\ commit= ]]; then
 			__info "update_pin_commit: matched commit line for %s, replacing" "$name"
@@ -213,7 +214,7 @@ function update_pin_commit() {
 		printf '# commit=%s\n' "$new_commit" >> "$temporary"
 	fi
 
-	if [[ "$seen_commit" == false && "$current" != "$name" ]]; then
+	if ! $found_name; then
 		__warn "update_pin_commit: name %s not found in pin file" "$name"
 	fi
 
