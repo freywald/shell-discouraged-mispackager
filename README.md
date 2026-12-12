@@ -1,8 +1,17 @@
 # shell-discouraged-mispackager
 
+```
+It's discouraged!
+
+```
+
 ## Overview
 
-The **shell-discouraged-mispackager** installer is a sophisticated Bash-based package and dependency manager. It installs libraries and packages primarily from GitHub repositories (or direct ZIP archives) based on a declarative `packages.sources` file.
+The **shell-discouraged-mispackager** is a Bash-based package and dependency manager. 
+
+It installs libraries and packages from GitHub repositories or direct ZIP archives based on a declarative `packages.sources` file.
+
+See in `examples/` for a working wrapper and configuration.
 
 ### Key Features
 
@@ -39,29 +48,23 @@ The main entry point is the `install_package` function (defined in `bin/install-
 
 The following options are recognized by `install_package`. They can be given in any order. Unknown options cause an error.
 
-## Usage
-
-```bash
-./install [OPTIONS]          # see examples/install
-# or, after bootstrapping:
-install_package [OPTIONS]
-```
-
-Main entry point: `install_package` in `bin/install-discouraged-packages`. Exit code 12 means core packages were updated; re-source and re-run.
-
-## Options
-
 | Option | Description |
 |--------|-------------|
 | `--debug` / `--verbose` / `--quiet` | Logging level. |
-| `--print`, `--print-sources` | Parse and print the dependency tree, then exit. |
+| `--print-sources`, `--print` | Parse and print the dependency tree. |
 | `--installation-root PATH` | Installation root (must contain `FLAG_IS_MISPACKAGED`). |
-| `--force-install-all` | Reinstall everything. |
+| `--force-install-all` | Reinstall existing packages too. |
 | `--force-download-newer`, `--update` | Prefer newer releases / master commits. |
 | `--update-pinned` | Also update explicitly pinned packages. |
 | `--update-to-any-depth` | Apply updates to nested dependencies too. |
 
-Without an update flag the pin file is preferred. Core/bootstrapped packages are updated specially (exit 12). Explicit updates remove orphans (backed up first). Incomplete bootstrap directories are archived and re-installed.
+Without an update flag the pin file is preferred.
+
+Core/bootstrapped packages are updated specially (exit 12). 
+
+Explicit updates remove orphans (backed up first). 
+
+Incomplete bootstrap directories are archived and re-installed.
 
 ## Files (relative to installation root)
 
@@ -71,7 +74,7 @@ Without an update flag the pin file is preferred. Core/bootstrapped packages are
 | `packages.pinned.sources` | Generated pin file (exact URLs and commits). |
 | `package-paths.export` | Generated `__<project>_package_path` variables (with commit/version comments). |
 | `bootstrapped.dynamic` | Temporary paths of bootstrapped packages. |
-| `FLAG_IS_MISPACKAGED` | Required marker. |
+| `FLAG_IS_MISPACKAGED` | Required marker flag file. |
 | `archive/downloads/`, `archive/installations/` | Archived ZIPs and previous/incomplete installs. |
 | `user/<project>/` | Default location for ordinary packages. |
 | `core/` | Bootstrapped core packages. |
@@ -97,11 +100,6 @@ Metadata lines (`# key=value`) can set `tag`, `branch`, `sha256`, `installation_
 |------|---------|
 | 0 | Success. |
 | 1 | Failure (missing requirement, download error, conflict, handler failure, …). |
+| 11 | bootstrap script was replaced; restart the whole sequence so the new on-disk copy is sourced exactly once. |
 | 12 | Core packages updated; re-source and re-run. |
 | 130 / 143 | Interrupted (partial installs cleaned up). |
-
-## Notes
-
-- Primarily targets GitHub. Requires `curl`, `unzip`, `git`, `sha256sum`, `python3`.
-- Primary branch is `master`. No concurrent-run locking.
-- See `examples/` for a working wrapper and configuration.
