@@ -9,7 +9,7 @@ shell_discouraged_mispackager_sha256="606d8d87a2da2f172f5c90c0a124ca67e2590a69a6
 
 ex10dead_project_url="https://github.com/freywald/ex10dead-project"
 
-bootstrap_inject_file_url="https://raw.githubusercontent.com/freywald/shell-discouraged-mispackager/refs/heads/master/bin/bootstrap_inject_package"
+bootstrap_inject_file_url="https://raw.githubusercontent.com/freywald/shell-discouraged-mispackager/refs/heads/master/bin/bootstrap-inject-package"
 #bootstrap_inject_file_url="https://raw.githubusercontent.com/freywald/shell-discouraged-mispackager/41d72ac0eed5b6bf7a6ade0f6e11c349451c35a9/bin/bootstrap_install"
 
 ex10dead_common_library_url="https://github.com/freywald/ex10dead-common-library"

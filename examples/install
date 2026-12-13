@@ -78,7 +78,7 @@ function initialize_project() {
 	touch -- "$installation_root/FLAG_IS_MISPACKAGED" || exit 1
 	cp -- "Installer/packages.sources" "$installation_root/packages.sources" || exit 1
 
-	bootstrap_inject_file="$installation_root/core/shell_discouraged_mispackager/library/bootstrap_inject_package"
+	bootstrap_inject_file="$installation_root/core/shell_discouraged_mispackager/library/bootstrap-inject-package"
 	mkdir --parents -- "$(dirname -- "$bootstrap_inject_file")" || exit 1
 
 	if $update && [[ -f "$bootstrap_inject_file" ]]; then
