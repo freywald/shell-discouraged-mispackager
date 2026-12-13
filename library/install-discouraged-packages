@@ -343,10 +343,10 @@ function same_install() {
 
 	local installed_commit="${pinned_commits["$requirement_project"]-}"
 
-	if [[ -z "$requirement_commit" && -f "$target_package_path/installation-settings.markdown" ]]; then
+	if [[ -z "$requirement_commit" && -f "$target_package_path/discouraged-installation-settings.markdown" ]]; then
 		local installed_tag installed_version
-		installed_tag="$(settings_value "$target_package_path/installation-settings.markdown" "tag")"
-		installed_version="$(settings_value "$target_package_path/installation-settings.markdown" "version")"
+		installed_tag="$(settings_value "$target_package_path/discouraged-installation-settings.markdown" "tag")"
+		installed_version="$(settings_value "$target_package_path/discouraged-installation-settings.markdown" "version")"
 		if [[ -n "$requirement_tag" && "$installed_tag" == "$requirement_tag" ]]; then
 			__verbose "same install: tag %s matches for %s" "$requirement_tag" "$requirement_project"
 			return 0
@@ -474,7 +474,7 @@ function archive_zip() {
 
 function write_installation_settings() {
 	local destination="$1"
-	cat > "$destination/installation-settings.markdown" <<EOF
+	cat > "$destination/discouraged-installation-settings.markdown" <<EOF
 # installation settings
 
 - source url: ${requirement_url}
@@ -505,6 +505,11 @@ function abandon_partial() {
 
 	[[ -n "${dynamic_partial-}" && -f "$dynamic_partial" ]] && rm -f -- "$dynamic_partial"
 	[[ -n "${pinned_partial-}" && -f "$pinned_partial"  ]] && rm -f -- "$pinned_partial"
+
+	# Release locks before exiting
+	if declare -F release_install_locks >/dev/null; then
+		release_install_locks
+	fi
 
 	exit "$status"
 }
@@ -829,7 +834,7 @@ function process_requirement() {
 
 		local is_bootstrapped=false
 		if [[ -n "${installed_paths["$project"]-}" ]]; then
-			[[ "$(settings_value "${installed_paths["$project"]}/installation-settings.markdown" "bootstrapped")" == "true" ]] && is_bootstrapped=true
+			[[ "$(settings_value "${installed_paths["$project"]}/discouraged-installation-settings.markdown" "bootstrapped")" == "true" ]] && is_bootstrapped=true
 		fi
 
 		if [[ -n "${installed_paths["$project"]-}" ]] && { ! $force_download_newer || $is_bootstrapped; }; then
@@ -1092,21 +1097,46 @@ function install_package() {
 		local_exit_failsafe
 	fi
 
-	# Concurrency locks
+	# Concurrency locks (with timeout and explicit release)
+	if ! command -v flock >/dev/null 2>&1; then
+		__error "flock is required but not found (install util-linux or equivalent)"
+		local_exit_failsafe
+	fi
+
 	mkdir --parents -- "$installation_root" || local_exit_failsafe
-	exec {root_lock_fd}>"$installation_root/.install.lock" || local_exit_failsafe
-	flock --exclusive "$root_lock_fd" || { __error "failed to acquire installation root lock"; local_exit_failsafe; }
+
+	root_lock_file="$installation_root/install.lock"
+	exec {root_lock_fd}>"$root_lock_file" || local_exit_failsafe
+	if ! flock --exclusive --timeout 60 "$root_lock_fd"; then
+		__error "failed to acquire installation root lock within 60 seconds"
+		local_exit_failsafe
+	fi
 
 	pinned_file_lock="$installation_root/$PINNED_FILE.lock"
 	exec {pin_lock_fd}>"$pinned_file_lock" || local_exit_failsafe
-	flock --exclusive "$pin_lock_fd" || { __error "failed to acquire pin file lock"; local_exit_failsafe; }
+	if ! flock --exclusive --timeout 60 "$pin_lock_fd"; then
+		__error "failed to acquire pin file lock within 60 seconds"
+		local_exit_failsafe
+	fi
 
 	dynamic_file_lock="$installation_root/$DYNAMIC_FILE.lock"
 	exec {dynamic_lock_fd}>"$dynamic_file_lock" || local_exit_failsafe
-	flock --exclusive "$dynamic_lock_fd" || { __error "failed to acquire dynamic export lock"; local_exit_failsafe; }
+	if ! flock --exclusive --timeout 60 "$dynamic_lock_fd"; then
+		__error "failed to acquire dynamic export lock within 60 seconds"
+		local_exit_failsafe
+	fi
 
-	# Ensure locks are released on exit
-	trap 'flock --unlock "$root_lock_fd" 2>/dev/null || true; flock --unlock "$pin_lock_fd" 2>/dev/null || true; flock --unlock "$dynamic_lock_fd" 2>/dev/null || true; exec {root_lock_fd}>&- {pin_lock_fd}>&- {dynamic_lock_fd}>&-' EXIT
+	# Release function (called on normal return and from abandon_partial)
+	release_install_locks() {
+		flock --unlock "$root_lock_fd" 2>/dev/null || true
+		flock --unlock "$pin_lock_fd" 2>/dev/null || true
+		flock --unlock "$dynamic_lock_fd" 2>/dev/null || true
+		exec {root_lock_fd}>&- {pin_lock_fd}>&- {dynamic_lock_fd}>&- 2>/dev/null || true
+		rm -f -- "$root_lock_file" "$pinned_file_lock" "$dynamic_file_lock" 2>/dev/null || true
+	}
+
+	# Process-exit safety net
+	trap 'release_install_locks' EXIT
 
 	local relative_path
 	relative_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -1155,7 +1185,7 @@ function install_package() {
 		done < "$pinned_file"
 	fi
 
-	local runtime_file="$installation_root/bootstrapped.dynamic"
+	local runtime_file="$installation_root/bootstrapped-paths.export.tmp"
 	if [[ -f "$runtime_file" ]]; then
 		source -- "$runtime_file"
 		local variable project
@@ -1187,8 +1217,8 @@ function install_package() {
 
 		if [[ -f "$dir/$CONTROL_DIRECTORY/$name" ]]; then
 			:
-		elif [[ -f "$dir/installation-settings.markdown" ]]; then
-			name="$(settings_value "$dir/installation-settings.markdown" "project")"
+		elif [[ -f "$dir/discouraged-installation-settings.markdown" ]]; then
+			name="$(settings_value "$dir/discouraged-installation-settings.markdown" "project")"
 			[[ -z "$name" ]] && name="$(basename -- "$dir")"
 		else
 			continue
@@ -1214,7 +1244,7 @@ function install_package() {
 	for project in "${!installed_paths[@]}"; do
 		path="${installed_paths["$project"]}"
 		[[ ! -d "$path" ]] && continue
-		settings="$path/installation-settings.markdown"
+		settings="$path/discouraged-installation-settings.markdown"
 		[[ ! -f "$settings" ]] && continue
 		[[ "$(settings_value "$settings" "bootstrapped")" != "true" ]] && continue
 
@@ -1239,14 +1269,14 @@ function install_package() {
 		local updates=()
 		for project in "${!installed_paths[@]}"; do
 			path="${installed_paths["$project"]}"
-			[[ "$(settings_value "$path/installation-settings.markdown" "bootstrapped")" != "true" ]] && continue
+			[[ "$(settings_value "$path/discouraged-installation-settings.markdown" "bootstrapped")" != "true" ]] && continue
 			[[ ! -d "$path" ]] && continue
 
-			page="$(settings_value "$path/installation-settings.markdown" "source url")"
+			page="$(settings_value "$path/discouraged-installation-settings.markdown" "source url")"
 			[[ -z "$page" ]] && continue
 
 			pinned_commit="${pinned_commits["$project"]-}"
-			[[ -z "$pinned_commit" ]] && pinned_commit="$(settings_value "$path/installation-settings.markdown" "commit")"
+			[[ -z "$pinned_commit" ]] && pinned_commit="$(settings_value "$path/discouraged-installation-settings.markdown" "commit")"
 			[[ -z "$pinned_commit" ]] && continue
 
 			# Only GitHub URLs
@@ -1282,7 +1312,7 @@ function install_package() {
 			path="${installed_paths["$project"]}"
 			[[ ! -d "$path" ]] && continue
 
-			local settings="$path/installation-settings.markdown"
+			local settings="$path/discouraged-installation-settings.markdown"
 			[[ ! -f "$settings" ]] && continue
 
 			# Only packages installed by the bootstrapper
@@ -1317,8 +1347,8 @@ function install_package() {
 
 			# Before backup_installation_directory
 			local old_settings_content=""
-			if [[ -f "$path/installation-settings.markdown" ]]; then
-				old_settings_content="$(cat -- "$path/installation-settings.markdown")"
+			if [[ -f "$path/discouraged-installation-settings.markdown" ]]; then
+				old_settings_content="$(cat -- "$path/discouraged-installation-settings.markdown")"
 			fi
 			backup_installation_directory "$path" "$project"
 
@@ -1373,7 +1403,7 @@ function install_package() {
 				for k in $(printf '%s\n' "${!keep[@]}" | sort); do
 					printf -- '- %s: %s\n' "$k" "${keep[$k]}"
 				done
-			} >| "$path/installation-settings.markdown"
+			} >| "$path/discouraged-installation-settings.markdown"
 
 			update_pin_commit "$project" "$commit"
 			pinned_commits["$project"]="$commit"
@@ -1391,6 +1421,7 @@ function install_package() {
 	if $rebooted; then
 		__info "bootstrapped packages updated, reboot required"
 		force_download_newer=false
+		release_install_locks
 		return "$EXIT_REBOOT"
 	fi
 
@@ -1477,7 +1508,7 @@ function install_package() {
 		for orphan in "${!installed_paths[@]}"; do
 			[[ -n "${seen["$orphan"]-}" ]] && continue
 			path="${installed_paths["$orphan"]}"
-			[[ "$(settings_value "$path/installation-settings.markdown" "bootstrapped")" == "true" ]] && continue
+			[[ "$(settings_value "$path/discouraged-installation-settings.markdown" "bootstrapped")" == "true" ]] && continue
 			[[ ! -d "$path" ]] && continue
 
 			__info "removing %s, no longer in sources" "$orphan"
@@ -1502,7 +1533,7 @@ function install_package() {
 		source_handler_once "$project" "$handler"
 	done
 
-	# Merge bootstrapped.dynamic into the normal dynamic file, then remove it.
+	# Merge bootstrapped-paths.export.tmp into the normal dynamic file, then remove it.
 	# Enrich each entry with commit and version comments so the export file
 	# matches the format produced by record_library for normal packages.
 	if [[ -f "$runtime_file" ]]; then
@@ -1515,7 +1546,7 @@ function install_package() {
 				if ! grep -q -- "^__${project}_package_path=" "$dynamic_partial"; then
 					path="${installed_paths["$project"]-}"
 					settings=""
-					[[ -n "$path" && -d "$path" ]] && settings="$path/installation-settings.markdown"
+					[[ -n "$path" && -d "$path" ]] && settings="$path/discouraged-installation-settings.markdown"
 
 					commit=""
 					version=""
@@ -1541,7 +1572,7 @@ function install_package() {
 	for project in "${!installed_paths[@]}"; do
 		path="${installed_paths["$project"]}"
 		[[ ! -d "$path" ]] && continue
-		settings="$path/installation-settings.markdown"
+		settings="$path/discouraged-installation-settings.markdown"
 		[[ ! -f "$settings" ]] && continue
 		[[ "$(settings_value "$settings" "bootstrapped")" != "true" ]] && continue
 
@@ -1636,6 +1667,7 @@ function install_package() {
 
 	if $missing; then
 		__error "Installation failed"
+		release_install_locks
 		local_exit_failsafe
 	fi
 
@@ -1649,8 +1681,10 @@ function install_package() {
 
 	if ! run_handlers; then
 		__error "one or more handlers failed"
+		release_install_locks
 		local_exit_failsafe
 	fi
 
 	__info "[%s] done." "__$__current_script_name"
+	release_install_locks
 }

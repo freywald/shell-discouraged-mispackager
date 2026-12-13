@@ -2,7 +2,6 @@
 
 ```
 It's discouraged!
-
 ```
 
 ## Overview
@@ -73,13 +72,13 @@ Incomplete bootstrap directories are archived and re-installed.
 | `packages.sources` | Declarative package and requirement list. |
 | `packages.pinned.sources` | Generated pin file (exact URLs and commits). |
 | `package-paths.export` | Generated `__<project>_package_path` variables (with commit/version comments). |
-| `bootstrapped.dynamic` | Temporary paths of bootstrapped packages. |
+| `bootstrapped-paths.export.tmp` | Temporary paths of bootstrapped packages. |
 | `FLAG_IS_MISPACKAGED` | Required marker flag file. |
 | `archive/downloads/`, `archive/installations/` | Archived ZIPs and previous/incomplete installs. |
 | `user/<project>/` | Default location for ordinary packages. |
 | `core/` | Bootstrapped core packages. |
 | `<package>/packages.control/<name>` | Optional post-install handler. |
-| `<package>/installation-settings.markdown` | Per-package metadata. |
+| `<package>/discouraged-installation-settings.markdown` | Per-package metadata. |
 
 ## Example packages.sources
 
