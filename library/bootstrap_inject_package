@@ -176,7 +176,7 @@ function bootstrap_inject_package() {
 		if [[ -n "$sha256" ]]; then
 			if [[ "$actual" != "$sha256" ]]; then
 				__warn "sha256 mismatch for %s: expected %s, got %s." "$project_name" "$sha256" "$actual"
-				if ! $update; then
+				if ! ${update:-false}; then
 					__info "The pinned hash may be outdated; run with --update, or republish the package with the current hash"
 				else
 					__warn "Hash mismatch on --update; the package or its configuration needs to be republished"
@@ -230,10 +230,22 @@ EOF
 	rel="${rel#/}"
 	local line
 	line="$(printf '__%s_package_path="$installation_root/%s"\n' "$project_name" "$(__normalize_path_slashes "$rel/")")"
-	if [[ ! -f "$runtime_file" ]] || ! grep -qF -- "$line" "$runtime_file"; then
+	# Replace any existing entry for this project so path changes do not accumulate
+	if [[ -f "$runtime_file" ]] && grep -q -- "^__${project_name}_package_path=" "$runtime_file"; then
+		local temporary
+		temporary="$(__create_temporary_file)"
+		while IFS= read -r existing || [[ -n "$existing" ]]; do
+			if [[ "$existing" =~ ^__${project_name}_package_path= ]]; then
+				printf '%s\n' "$line" >> "$temporary"
+			else
+				printf '%s\n' "$existing" >> "$temporary"
+			fi
+		done < "$runtime_file"
+		mv -f -- "$temporary" "$runtime_file"
+	else
 		printf '%s\n' "$line" >> "$runtime_file"
-		__verbose "recorded library path for %s" "$project_name"
 	fi
+	__verbose "recorded library path for %s" "$project_name"
 
 	local handler
 	handler="$destination/$CONTROL_DIRECTORY/$project_name"

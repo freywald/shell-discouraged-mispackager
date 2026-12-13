@@ -25,6 +25,7 @@ readonly EXIT_REBOOT=12
 # seen: project -> installed|checked|failed
 # decided_version: project -> identity string
 # decided_by: project -> who requested it
+# wanted: project -> 1 (selection plus its nested closure)
 declare -A seen=()
 declare -A decided_version=()
 declare -A decided_by=()
@@ -34,6 +35,7 @@ declare -A pinned_urls=()
 declare -A processed_files=()
 declare -A handler_paths=()
 declare -a selected_packages=()
+declare -A wanted=()
 
 if ! declare -p installed_paths &>"/dev/null"; then
 	declare -A installed_paths=()
@@ -187,7 +189,7 @@ function update_pin_commit() {
 	local name="$1" new_commit="$2"
 	[[ ! -f "$pinned_file" || ! -s "$pinned_file" ]] && return 0
 
-	__info "update_pin_commit: looking for %s, new commit %s" "$name" "$new_commit"
+	__debug "update_pin_commit: looking for %s, new commit %s" "$name" "$new_commit"
 
 	local temporary
 	temporary="$(__create_temporary_file)"
@@ -202,7 +204,7 @@ function update_pin_commit() {
 			[[ "$current" == "$name" ]] && found_name=true
 			printf '%s\n' "$line" >> "$temporary"
 		elif [[ "$current" == "$name" && "$line" =~ ^#\ commit= ]]; then
-			__info "update_pin_commit: matched commit line for %s, replacing" "$name"
+			__debug "update_pin_commit: matched commit line for %s, replacing" "$name"
 			printf '# commit=%s\n' "$new_commit" >> "$temporary"
 			seen_commit=true
 		else
@@ -211,7 +213,7 @@ function update_pin_commit() {
 	done < "$pinned_file"
 
 	if [[ "$current" == "$name" && "$seen_commit" == false ]]; then
-		__info "update_pin_commit: no commit line for %s, appending" "$name"
+		__debug "update_pin_commit: no commit line for %s, appending" "$name"
 		printf '# commit=%s\n' "$new_commit" >> "$temporary"
 	fi
 
@@ -519,7 +521,7 @@ function record_requirement_pin() {
 function check_requirement() {
 	local name="$1" program="$2" apt="$3"
 
-	# Already verified earlier in this run — skip the expensive checks and logging
+	# Already checked earlier in this run — skip the expensive checks and logging
 	if [[ -n "$program" && -n "${seen["program:$program"]-}" ]]; then
 		return 0
 	fi
@@ -740,13 +742,16 @@ function process_requirement() {
 			local_exit_failsafe
 		fi
 
-		# Filter only at depth 0 so dependencies of selected packages are pulled in
-		if (( ${#selected_packages[@]} > 0 && depth == 0 )); then
-			local wanted=false sel
-			for sel in "${selected_packages[@]}"; do
-				[[ "$sel" == "$project" ]] && wanted=true
-			done
-			if ! $wanted; then
+		# Selection: only install the named packages and what they (transitively) declare.
+		# A file enqueued by a wanted package expands wanted to include everything it lists.
+		# Top-level files do not expand wanted; only the command-line names are seeded.
+		# Non-wanted packages are skipped and do not enqueue nested sources.
+		if (( ${#selected_packages[@]} > 0 )); then
+			if [[ -n "${wanted["$requester"]-}" && -z "${wanted["$project"]-}" ]]; then
+				wanted["$project"]=1
+				__verbose "wanted: %s (declared by %s)" "$project" "$requester"
+			fi
+			if [[ -z "${wanted["$project"]-}" ]]; then
 				__verbose "skipping %s, not in selection" "$project"
 				continue
 			fi
@@ -820,7 +825,7 @@ function process_requirement() {
 			handler="${installed_paths["$project"]}/$CONTROL_DIRECTORY/$project"
 		fi
 
-		source_handler_once "$project" "$handler"
+		# Handler is sourced later, after we know the package tree exists
 
 		local is_bootstrapped=false
 		if [[ -n "${installed_paths["$project"]-}" ]]; then
@@ -1071,6 +1076,14 @@ function install_package() {
 	handler_sourced=()
 	registered_handlers=()
 	handler_paths=()
+	wanted=()
+
+	# Seed the wanted set with the command-line selection.
+	# Nested sources of a wanted package later expand this set.
+	local sel
+	for sel in "${selected_packages[@]}"; do
+		wanted["$sel"]=1
+	done
 
 	installation_root="${installation_root%"/"}"
 
@@ -1340,7 +1353,8 @@ function install_package() {
 			{
 				printf '%s\n' "# installation settings" ""
 				local k
-				for k in "${!keep[@]}"; do
+				# Stable order for readable diffs
+				for k in $(printf '%s\n' "${!keep[@]}" | sort); do
 					printf -- '- %s: %s\n' "$k" "${keep[$k]}"
 				done
 			} >| "$path/installation-settings.markdown"
@@ -1399,9 +1413,14 @@ function install_package() {
 	source_file="${source_file%/}"
 	queue+=("$source_file"$'\t'"0")
 
-	# Also seed with sources from every already-installed (bootstrapped) package
+	# Also seed with sources from every already-installed package.
+	# In selective mode only seed packages that are already wanted, so unrelated
+	# installed packages do not contribute sources files that will be skipped.
 	local project path nested
 	for project in "${!installed_paths[@]}"; do
+		if (( ${#selected_packages[@]} > 0 )) && [[ -z "${wanted["$project"]-}" ]]; then
+			continue
+		fi
 		path="${installed_paths["$project"]}"
 		[[ ! -d "$path" ]] && continue
 
@@ -1589,13 +1608,9 @@ function install_package() {
 
 	missing=false
 	for project in "${!installed_paths[@]}"; do
-		# On a selective run, only check packages that were selected
+		# On a selective run, check the named packages and every dependency they pulled in
 		if (( ${#selected_packages[@]} > 0 )); then
-			local sel_wanted=false sel
-			for sel in "${selected_packages[@]}"; do
-				[[ "$sel" == "$project" ]] && sel_wanted=true
-			done
-			$sel_wanted || continue
+			[[ -z "${wanted["$project"]-}" ]] && continue
 		fi
 		if [[ -z "${handler_sourced["$project"]-}" ]]; then
 			__warn "handler file missing for %s" "$project"
