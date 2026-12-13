@@ -1092,6 +1092,22 @@ function install_package() {
 		local_exit_failsafe
 	fi
 
+	# Concurrency locks
+	mkdir --parents -- "$installation_root" || local_exit_failsafe
+	exec {root_lock_fd}>"$installation_root/.install.lock" || local_exit_failsafe
+	flock --exclusive "$root_lock_fd" || { __error "failed to acquire installation root lock"; local_exit_failsafe; }
+
+	pinned_file_lock="$installation_root/$PINNED_FILE.lock"
+	exec {pin_lock_fd}>"$pinned_file_lock" || local_exit_failsafe
+	flock --exclusive "$pin_lock_fd" || { __error "failed to acquire pin file lock"; local_exit_failsafe; }
+
+	dynamic_file_lock="$installation_root/$DYNAMIC_FILE.lock"
+	exec {dynamic_lock_fd}>"$dynamic_file_lock" || local_exit_failsafe
+	flock --exclusive "$dynamic_lock_fd" || { __error "failed to acquire dynamic export lock"; local_exit_failsafe; }
+
+	# Ensure locks are released on exit
+	trap 'flock --unlock "$root_lock_fd" 2>/dev/null || true; flock --unlock "$pin_lock_fd" 2>/dev/null || true; flock --unlock "$dynamic_lock_fd" 2>/dev/null || true; exec {root_lock_fd}>&- {pin_lock_fd}>&- {dynamic_lock_fd}>&-' EXIT
+
 	local relative_path
 	relative_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

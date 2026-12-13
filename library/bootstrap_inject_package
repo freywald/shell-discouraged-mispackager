@@ -142,7 +142,9 @@ function bootstrap_inject_package() {
 			__info "moved incomplete %s -> %s" "$destination" "$archived"
 		else
 			__info "Bootstrapping %s not necessary… skipped." "$project_name"
-			_shell_discouraged_mispackager_package_skipped=true
+			if [[ "$project_name" == "shell_discouraged_mispackager" ]]; then
+				_shell_discouraged_mispackager_package_skipped=true
+			fi
 			# Ensure the marker exists even if settings were deleted
 			if [[ ! -f "$settings_file" ]]; then
 				{
@@ -218,7 +220,9 @@ EOF
 
 		[[ -d "$temporary_directory" ]] && rm --recursive --force -- "$temporary_directory"
 		__info "bootstrapped %s to %s" "$project_name" "$destination"
-		_shell_discouraged_mispackager_package_skipped=false
+		if [[ "$project_name" == "shell_discouraged_mispackager" ]]; then
+			_shell_discouraged_mispackager_package_skipped=false
+		fi
 	fi
 
 	installed_paths["$project_name"]="$destination"

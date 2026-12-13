@@ -78,7 +78,7 @@ function initialize_project() {
 	touch -- "$installation_root/FLAG_IS_MISPACKAGED" || exit 1
 	cp -- "Installer/packages.sources" "$installation_root/packages.sources" || exit 1
 
-	bootstrap_inject_file="$installation_root/core/shell_discouraged_mispackager/bin/bootstrap_inject_package"
+	bootstrap_inject_file="$installation_root/core/shell_discouraged_mispackager/library/bootstrap_inject_package"
 	mkdir --parents -- "$(dirname -- "$bootstrap_inject_file")" || exit 1
 
 	if $update && [[ -f "$bootstrap_inject_file" ]]; then
@@ -91,15 +91,18 @@ function initialize_project() {
 	if [[ -n "$bootstrap_inject_file_sha256" ]]; then
 		actual="$(sha256sum -- "$bootstrap_inject_file" | awk '{print $1}')" || exit 1
 		if [[ "$actual" != "$bootstrap_inject_file_sha256" ]]; then
-			__info "bootstrap hash mismatch, re-fetching configuration"
-			rm -f -- "$project_file_configuration"
+			printf "bootstrap hash mismatch, re-fetching configuration and bootstrap file\n"
+			rm -f -- "$project_file_configuration" "$bootstrap_inject_file"
 			curl --fail --location --retry 3 --retry-delay 2 --output "$project_file_configuration" -- "$ex10dead_project_install_url.configuration" || exit 1
 			source -- "$project_file_configuration" || exit 1
+			wget --quiet --output-document "$bootstrap_inject_file" -- "$bootstrap_inject_file_url" || exit 1
 
 			actual="$(sha256sum -- "$bootstrap_inject_file" | awk '{print $1}')" || exit 1
 			if [[ "$actual" != "$bootstrap_inject_file_sha256" ]]; then
 				printf "sha256 mismatch for %s\n  expected: %s\n  got:      %s\n" "$bootstrap_inject_file" "$bootstrap_inject_file_sha256" "$actual"
-				printf "ex10dead-project needs to be updated and republished (the pinned bootstrap hash does not match the current sources).\n"
+				printf "configuration: %s\n" "$ex10dead_project_install_url.configuration"
+				printf "bootstrap file: %s\n" "$bootstrap_inject_file_url"
+				printf "ex10dead-project needs to be updated and republished.\n"
 				exit 1
 			fi
 		fi
@@ -118,6 +121,7 @@ function initialize_project() {
 	__set_script_path "$script_path_level" || exit 1
 	__enable_error_handler || exit 1
 
+	_shell_discouraged_mispackager_package_skipped=false
 	bootstrap_inject_package "$shell_discouraged_mispackager_url" "$installation_root/core/" --sha256="$shell_discouraged_mispackager_sha256" || exit 1
 
 	if ! $_shell_discouraged_mispackager_package_skipped; then
