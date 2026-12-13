@@ -1593,43 +1593,141 @@ function install_package() {
 		__verbose "recorded pin for bootstrapped package %s" "$project"
 	done
 
-	# On a selective run, keep existing dynamic entries for packages not in the selection
-	if (( ${#selected_packages[@]} > 0 )) && [[ -f "$dynamic_file" && -s "$dynamic_file" ]]; then
-		local line proj block=""
-		while IFS= read -r line || [[ -n "$line" ]]; do
-			if [[ "$line" =~ ^__([A-Za-z0-9_]+)_package_path= ]]; then
-				proj="${BASH_REMATCH[1]}"
-				if ! grep -q -- "^__${proj}_package_path=" "$dynamic_partial"; then
-					[[ -n "$block" ]] && printf '%s\n' "$block" >> "$dynamic_partial"
-					printf '%s\n' "$line" >> "$dynamic_partial"
-				fi
-				block=""
-			elif [[ "$line" =~ ^# ]]; then
-				block+="$line"$'\n'
-			else
-				block=""
-			fi
-		done < "$dynamic_file"
-	fi
+	# Canonical intermediate representation for selective merges.
+	# Parse both the newly written partial and the existing file into associative
+	# arrays keyed by project name, then emit a stable, sorted result.
+	# This guarantees readable, deterministic, and easily diffable files.
 
-	# On a selective run, keep existing pin entries for packages not in the selection
-	if (( ${#selected_packages[@]} > 0 )) && [[ -f "$pinned_file" && -s "$pinned_file" ]]; then
-		local line block="" block_name=""
-		while IFS= read -r line || [[ -n "$line" ]]; do
-			if [[ "$line" =~ ^#\ name=([A-Za-z0-9_]+)$ ]]; then
-				if [[ -n "$block" && -n "$block_name" ]] && ! grep -q -- "^# name=${block_name}$" "$pinned_partial"; then
-					printf '%s\n' "$block" >> "$pinned_partial"
+	merge_dynamic_files() {
+		local partial="$1" existing="$2" output="$3"
+		declare -A entries=()
+		declare -A comments=()
+
+		parse_dynamic() {
+			local file="$1"
+			[[ ! -f "$file" || ! -s "$file" ]] && return 0
+			local line proj="" block=""
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				if [[ "$line" =~ ^__([A-Za-z0-9_]+)_package_path= ]]; then
+					proj="${BASH_REMATCH[1]}"
+					entries["$proj"]="$line"
+					comments["$proj"]="$block"
+					block=""
+				elif [[ "$line" =~ ^# ]]; then
+					block+="$line"$'
+'
+				else
+					block=""
 				fi
-				block_name="${BASH_REMATCH[1]}"
-				block="$line"
-			else
-				block+=$'\n'"$line"
-			fi
-		done < "$pinned_file"
-		if [[ -n "$block" && -n "$block_name" ]] && ! grep -q -- "^# name=${block_name}$" "$pinned_partial"; then
-			printf '%s\n' "$block" >> "$pinned_partial"
+			done < "$file"
+		}
+
+		parse_dynamic "$partial"
+		if [[ -f "$existing" && -s "$existing" ]]; then
+			declare -A existing_entries=()
+			declare -A existing_comments=()
+			local line proj="" block=""
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				if [[ "$line" =~ ^__([A-Za-z0-9_]+)_package_path= ]]; then
+					proj="${BASH_REMATCH[1]}"
+					existing_entries["$proj"]="$line"
+					existing_comments["$proj"]="$block"
+					block=""
+				elif [[ "$line" =~ ^# ]]; then
+					block+="$line"$'
+'
+				else
+					block=""
+				fi
+			done < "$existing"
+			for proj in "${!existing_entries[@]}"; do
+				if [[ -z "${entries["$proj"]-}" ]]; then
+					entries["$proj"]="${existing_entries["$proj"]}"
+					comments["$proj"]="${existing_comments["$proj"]}"
+				fi
+			done
+		fi
+
+		{
+			local proj
+			for proj in $(printf '%s\n' "${!entries[@]}" | sort); do
+				[[ -n "${comments["$proj"]-}" ]] && printf '%s' "${comments["$proj"]}"
+				printf '%s\n' "${entries["$proj"]}"
+				printf '\n'
+			done
+		} >| "$output"
+	}
+
+	merge_pin_files() {
+		local partial="$1" existing="$2" output="$3"
+		declare -A entries=()
+
+		parse_pin() {
+			local file="$1" target_array_name="$2"
+			[[ ! -f "$file" || ! -s "$file" ]] && return 0
+			local -n target="$target_array_name"
+			local line name="" block=""
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				if [[ "$line" =~ ^#[[:space:]]*name=([A-Za-z0-9_]+)$ ]]; then
+					if [[ -n "$name" && -n "$block" ]]; then
+						target["$name"]="$block"
+					fi
+					name="${BASH_REMATCH[1]}"
+					block="$line"$'
+'
+				else
+					block+="$line"$'
+'
+				fi
+			done < "$file"
+			if [[ -n "$name" && -n "$block" ]]; then
+					target["$name"]="$block"
+				fi
+		}
+
+		declare -A partial_entries=()
+		parse_pin "$partial" partial_entries
+		for name in "${!partial_entries[@]}"; do
+			entries["$name"]="${partial_entries["$name"]}"
+		done
+
+		if [[ -f "$existing" && -s "$existing" ]]; then
+			declare -A existing_entries=()
+			parse_pin "$existing" existing_entries
+			for name in "${!existing_entries[@]}"; do
+				if [[ -z "${entries["$name"]-}" ]]; then
+					entries["$name"]="${existing_entries["$name"]}"
+				fi
+			done
+		fi
+
+		{
+			local name
+			for name in $(printf '%s\n' "${!entries[@]}" | sort); do
+				printf '%s' "${entries["$name"]}"
+				[[ "${entries["$name"]}" != *$'
+' ]] && printf '\n'
+				printf '\n'
+			done
+		} >| "$output"
+	}
+
+	if (( ${#selected_packages[@]} > 0 )); then
+		local merged_dynamic merged_pin
+		merged_dynamic="$(__create_temporary_file)"
+		merged_pin="$(__create_temporary_file)"
+
+		merge_dynamic_files "$dynamic_partial" "$dynamic_file" "$merged_dynamic"
+		merge_pin_files "$pinned_partial" "$pinned_file" "$merged_pin"
+
+		mv -f -- "$merged_dynamic" "$dynamic_partial"
+		if [[ -s "$merged_pin" ]]; then
+			mv -f -- "$merged_pin" "$pinned_partial"
+		else
+			rm -f -- "$merged_pin"
 		fi
 	fi
+
 
 	mv -f -- "$dynamic_partial" "$dynamic_file"
 	if [[ -s "$pinned_partial" ]]; then
