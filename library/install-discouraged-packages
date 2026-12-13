@@ -33,6 +33,7 @@ declare -A pinned_commits=()
 declare -A pinned_urls=()
 declare -A processed_files=()
 declare -A handler_paths=()
+declare -a selected_packages=()
 
 if ! declare -p installed_paths &>"/dev/null"; then
 	declare -A installed_paths=()
@@ -186,19 +187,22 @@ function update_pin_commit() {
 	local name="$1" new_commit="$2"
 	[[ ! -f "$pinned_file" || ! -s "$pinned_file" ]] && return 0
 
+	__info "update_pin_commit: looking for %s, new commit %s" "$name" "$new_commit"
+
 	local temporary
 	temporary="$(__create_temporary_file)"
-	local current="" seen_commit=false line
+	local current="" seen_commit=false found_name=false line
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		if [[ "$line" =~ ^#\ name=([A-Za-z0-9_]+)$ ]]; then
-			# previous block had no commit line: insert one before the next name
 			if [[ -n "$current" && "$current" == "$name" && "$seen_commit" == false ]]; then
 				printf '# commit=%s\n' "$new_commit" >> "$temporary"
 			fi
 			current="${BASH_REMATCH[1]}"
 			seen_commit=false
+			[[ "$current" == "$name" ]] && found_name=true
 			printf '%s\n' "$line" >> "$temporary"
 		elif [[ "$current" == "$name" && "$line" =~ ^#\ commit= ]]; then
+			__info "update_pin_commit: matched commit line for %s, replacing" "$name"
 			printf '# commit=%s\n' "$new_commit" >> "$temporary"
 			seen_commit=true
 		else
@@ -206,9 +210,13 @@ function update_pin_commit() {
 		fi
 	done < "$pinned_file"
 
-	# block was the last one and had no commit line
 	if [[ "$current" == "$name" && "$seen_commit" == false ]]; then
+		__info "update_pin_commit: no commit line for %s, appending" "$name"
 		printf '# commit=%s\n' "$new_commit" >> "$temporary"
+	fi
+
+	if ! $found_name; then
+		__warn "update_pin_commit: name %s not found in pin file" "$name"
 	fi
 
 	mv -f -- "$temporary" "$pinned_file"
@@ -732,6 +740,18 @@ function process_requirement() {
 			local_exit_failsafe
 		fi
 
+		# Filter only at depth 0 so dependencies of selected packages are pulled in
+		if (( ${#selected_packages[@]} > 0 && depth == 0 )); then
+			local wanted=false sel
+			for sel in "${selected_packages[@]}"; do
+				[[ "$sel" == "$project" ]] && wanted=true
+			done
+			if ! $wanted; then
+				__verbose "skipping %s, not in selection" "$project"
+				continue
+			fi
+		fi
+
 		[[ -n "$name" && -n "$commit" ]] && pinned_commits["$name"]="$commit"
 		[[ -n "$name" ]] && pinned_urls["$name"]="$value"
 
@@ -912,6 +932,11 @@ function process_requirement() {
 				installation_zip=""
 				installation_target=""
 				seen["$project"]="failed"
+				if ! $explicit_update; then
+					__info "the pinned hash may be outdated; run with --update, or republish the package with the current hash"
+				else
+					__warn "hash mismatch on --update; the package or its configuration needs to be republished"
+				fi
 				__error "sha256 mismatch for %s: expected %s, got %s" "$requirement_project" "$requirement_sha256" "$actual"
 				local_exit_failsafe
 			fi
@@ -972,6 +997,7 @@ function process_requirement() {
 function install_package() {
 	print_sources=false
 	local explicit_update=false
+	selected_packages=()
 
 	while (($# > 0)); do
 		if [[ "$1" == "--debug" ]]; then
@@ -1019,9 +1045,12 @@ function install_package() {
 			shift ||__expression_may_fail
 		elif [[ "$1" == "--" ]]; then
 			shift ||__expression_may_fail
-		else
+		elif [[ "$1" == "--"* ]]; then
 			__error "unknown program argument %s" "$1"
 			local_exit_failsafe
+		else
+			selected_packages+=("$1")
+			shift ||__expression_may_fail
 		fi
 	done
 
@@ -1175,8 +1204,8 @@ function install_package() {
 		fi
 	done
 
-	# Without an explicit --update, check whether bootstrapped packages have newer master commits
-	if ! $explicit_update; then
+	# Without an explicit --update and without a selection, check whether bootstrapped packages have newer master commits
+	if ! $explicit_update && (( ${#selected_packages[@]} == 0 )); then
 		local project path page pinned_commit remote_commit
 		local updates=()
 		for project in "${!installed_paths[@]}"; do
@@ -1405,9 +1434,10 @@ function install_package() {
 		process_requirement "$file" "$depth" "$requester"
 	done
 
-	# On an explicit update, archive packages that are installed but no longer in any sources file.
+	# On an explicit update with no selection, archive packages that are installed but no longer in any sources file.
 	# Bootstrapped packages stay: they were never listed in sources.
-	if $explicit_update; then
+	# A selective update does not prune.
+	if $explicit_update && (( ${#selected_packages[@]} == 0 )); then
 		local orphan path id
 		for orphan in "${!installed_paths[@]}"; do
 			[[ -n "${seen["$orphan"]-}" ]] && continue
@@ -1497,12 +1527,52 @@ function install_package() {
 		__verbose "recorded pin for bootstrapped package %s" "$project"
 	done
 
+	# On a selective run, keep existing dynamic entries for packages not in the selection
+	if (( ${#selected_packages[@]} > 0 )) && [[ -f "$dynamic_file" && -s "$dynamic_file" ]]; then
+		local line proj block=""
+		while IFS= read -r line || [[ -n "$line" ]]; do
+			if [[ "$line" =~ ^__([A-Za-z0-9_]+)_package_path= ]]; then
+				proj="${BASH_REMATCH[1]}"
+				if ! grep -q -- "^__${proj}_package_path=" "$dynamic_partial"; then
+					[[ -n "$block" ]] && printf '%s\n' "$block" >> "$dynamic_partial"
+					printf '%s\n' "$line" >> "$dynamic_partial"
+				fi
+				block=""
+			elif [[ "$line" =~ ^# ]]; then
+				block+="$line"$'\n'
+			else
+				block=""
+			fi
+		done < "$dynamic_file"
+	fi
+
+	# On a selective run, keep existing pin entries for packages not in the selection
+	if (( ${#selected_packages[@]} > 0 )) && [[ -f "$pinned_file" && -s "$pinned_file" ]]; then
+		local line block="" block_name=""
+		while IFS= read -r line || [[ -n "$line" ]]; do
+			if [[ "$line" =~ ^#\ name=([A-Za-z0-9_]+)$ ]]; then
+				if [[ -n "$block" && -n "$block_name" ]] && ! grep -q -- "^# name=${block_name}$" "$pinned_partial"; then
+					printf '%s\n' "$block" >> "$pinned_partial"
+				fi
+				block_name="${BASH_REMATCH[1]}"
+				block="$line"
+			else
+				block+=$'\n'"$line"
+			fi
+		done < "$pinned_file"
+		if [[ -n "$block" && -n "$block_name" ]] && ! grep -q -- "^# name=${block_name}$" "$pinned_partial"; then
+			printf '%s\n' "$block" >> "$pinned_partial"
+		fi
+	fi
+
 	mv -f -- "$dynamic_partial" "$dynamic_file"
 	if [[ -s "$pinned_partial" ]]; then
 		mv -f -- "$pinned_partial" "$pinned_file"
 	else
 		rm -f -- "$pinned_partial"
 	fi
+
+	__info "re-applying %s pin updates" "${#core_pin_updates[@]}"
 
 	local pin_project
 	for pin_project in "${!core_pin_updates[@]}"; do
@@ -1519,6 +1589,14 @@ function install_package() {
 
 	missing=false
 	for project in "${!installed_paths[@]}"; do
+		# On a selective run, only check packages that were selected
+		if (( ${#selected_packages[@]} > 0 )); then
+			local sel_wanted=false sel
+			for sel in "${selected_packages[@]}"; do
+				[[ "$sel" == "$project" ]] && sel_wanted=true
+			done
+			$sel_wanted || continue
+		fi
 		if [[ -z "${handler_sourced["$project"]-}" ]]; then
 			__warn "handler file missing for %s" "$project"
 			missing=true

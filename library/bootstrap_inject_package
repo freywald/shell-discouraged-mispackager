@@ -1,9 +1,5 @@
 #!/bin/bash
 
-# please do NOT modify this file
-# this script is taken from shell-discouraged-mispackager without modifications
-# and will be replaced on manual update at any time
-
 # preamble start
 set -o errtrace -o pipefail -o noclobber -o nounset
 shopt -s inherit_errexit nullglob dotglob
@@ -255,48 +251,6 @@ EOF
 	fi
 }
 
-function __normalize_path_slashes()
-{
-	local s="${1:?${FUNCNAME[0]}: expected argument path}"
-	while [[ "$s" == *//* ]]; do
-		s="${s//\/\//\/}"
-	done
-	echo "$s"
-}
-
-function __create_temporary_directory() {
-	local prefix
-	prefix="$(basename -- "$0")"
-
-	mktemp --directory -- "${TMPDIR:-"/tmp/"}/${prefix}.XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-}
-
-function __error() { printf -- "$@"; echo; exit 1; }
-function __info() { printf -- "[INFO] $@"; echo; }
-function __verbose() { printf -- "[VERBOSE] $@"; echo; }
-
-EXIT_OK=0
-EXIT_INTERRUPTED=130   # 128 + SIGINT
-EXIT_TERMINATED=143   # 128 + SIGTERM
-function __abort_on_interrupt() {
-	local status="${1:-$?}"
-	set +x
-
-	if (( status == EXIT_INTERRUPTED || status == EXIT_TERMINATED )); then
-		exit "$status"
-	fi
-
-	if (( status > 0 )); then
-		printf '%s\n' "$status"
-
-		return 0
-	fi
-
-	printf '%s\n' "$EXIT_OK"
-
-	return 0
-}
-
 function register_handler() {
 	local id="$1" function_name="$2"
 
@@ -310,4 +264,63 @@ function register_handler() {
 if [[ -z "${installation_root:-}" ]]; then
 	__error "installation_root is empty or not set"
 	local_exit_failsafe
+fi
+
+# ENSURE BASE CODE EXISTS
+
+if [[ "$(type -t "__normalize_path_slashes")" != "function" ]]; then
+	function __normalize_path_slashes()
+	{
+		local s="${1:?${FUNCNAME[0]}: expected argument path}"
+		while [[ "$s" == *//* ]]; do
+			s="${s//\/\//\/}"
+		done
+		echo "$s"
+	}
+fi
+
+if [[ "$(type -t "__create_temporary_directory")" != "function" ]]; then
+	function __create_temporary_directory() {
+		local prefix
+		prefix="$(basename -- "$0")"
+
+		mktemp --directory -- "${TMPDIR:-"/tmp/"}/${prefix}.XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+	}
+fi
+
+if [[ "$(type -t "__error")" != "function" ]]; then
+	function __error() { printf -- '%s\n' "$*" >&2; exit 1; }
+fi
+
+if [[ "$(type -t "__info")" != "function" ]]; then
+	function __info() { printf -- '[INFO] %s\n' "$*"; }
+fi
+
+if [[ "$(type -t "__verbose")" != "function" ]]; then
+	function __verbose() { printf -- '[VERBOSE] %s\n' "$*"; }
+fi
+
+! declare -p EXIT_OK &>"/dev/null" && EXIT_OK=0
+! declare -p EXIT_INTERRUPTED &>"/dev/null" && EXIT_INTERRUPTED=130   # 128 + SIGINT
+! declare -p EXIT_TERMINATED &>"/dev/null" && EXIT_TERMINATED=143   # 128 + SIGTERM
+
+if [[ "$(type -t "__abort_on_interrupt")" != "function" ]]; then
+	function __abort_on_interrupt() {
+		local status="${1:-$?}"
+		set +x
+
+		if (( status == EXIT_INTERRUPTED || status == EXIT_TERMINATED )); then
+			exit "$status"
+		fi
+
+		if (( status > 0 )); then
+			printf '%s\n' "$status"
+
+			return 0
+		fi
+
+		printf '%s\n' "$EXIT_OK"
+
+		return 0
+	}
 fi

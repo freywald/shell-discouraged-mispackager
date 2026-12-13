@@ -1,0 +1,20 @@
+#!/bin/bash
+
+if [[ -n "${PACKAGES_INSTALLATION_ROOT:-}" ]]; then
+	installation_root="$PACKAGES_INSTALLATION_ROOT"
+else
+	base="$(realpath "$(dirname -- "${BASH_SOURCE[0]}")/")/../"
+	base_directory="$base/installation/"
+	source -- "$base_directory/package.configuration"
+	installation_root="$base/$installation_root/"
+fi
+
+source -- "$installation_root/package-paths.export" || exit 1
+
+source -- "$__ex10dead_common_library_package_path/library/common" || exit 1
+__set_script_path
+__enable_error_handler
+
+source -- "$__shell_discouraged_mispackager_package_path/library/install-discouraged-packages"
+
+install_package "$@"

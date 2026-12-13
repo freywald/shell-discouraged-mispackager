@@ -3,4 +3,4 @@ venv/*
 __pycache__/
 archive/
 .idea/
-
+library/install-discouraged-packages-*

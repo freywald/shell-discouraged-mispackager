@@ -7,11 +7,11 @@ It's discouraged!
 
 ## Overview
 
-The **shell-discouraged-mispackager** is a Bash-based package and dependency manager. 
+**discouraged** is a Bash-based package and dependency manager but any usage is discouraged.
 
-It installs libraries and packages from GitHub repositories or direct ZIP archives based on a declarative `packages.sources` file.
+**discouraged** installs GitHub repositories or direct ZIP archives based on a declarative `packages.sources` file.
 
-See in `examples/` for a working wrapper and configuration.
+See in `examples/` for a working wrapper and configuration but it's discouraged.
 
 ### Key Features
 
