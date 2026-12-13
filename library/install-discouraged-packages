@@ -35,7 +35,7 @@ function local_exit_failsafe() { __exit_failsafe; exit 1; }
 
 # Library sources (split by functional independence)
 # These are sourced relative to this file's directory when present.
-_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/library"
+_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/utilities"
 if [[ -d "$_lib_dir" ]]; then
 	source -- "$_lib_dir/locks.bash"
 	source -- "$_lib_dir/requirement-resolution.bash"
