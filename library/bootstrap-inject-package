@@ -1,5 +1,14 @@
 #!/bin/bash
 
+# SHARED STATE (must remain global so bootstrap-inject-package and this file cooperate)
+# - installation_root
+# - installed_paths (associative array)
+# - _shell_discouraged_mispackager_package_skipped
+# - BOOTSTRAPPER_LOADED
+# - __*_package_path variables written by the bootstrapper
+# - register_handler (defined in both; the installer version is used after bootstrap)
+
+
 # preamble start
 set -o errtrace -o pipefail -o noclobber -o nounset
 shopt -s inherit_errexit nullglob dotglob
@@ -16,6 +25,9 @@ SOURCES_FILE="packages.sources"
 PINNED_FILE="packages.pinned.sources"
 
 function local_exit_failsafe() { exit 1; }
+
+# Fallbacks are defined below if the common library is not loaded.
+
 
 # preamble end
 
@@ -267,15 +279,15 @@ EOF
 	fi
 }
 
+if [[ "$(type -t register_handler)" != "function" ]]; then
 function register_handler() {
 	local id="$1" function_name="$2"
-
 	if [[ -n "${registered_handlers["$id"]-}" ]]; then
 		return 0
 	fi
-
 	registered_handlers["$id"]="$function_name"
 }
+fi
 
 if [[ -z "${installation_root:-}" ]]; then
 	__error "installation_root is empty or not set"
@@ -305,7 +317,9 @@ if [[ "$(type -t "__create_temporary_directory")" != "function" ]]; then
 fi
 
 if [[ "$(type -t "__error")" != "function" ]]; then
-	function __error() { printf -- '%s\n' "$*" >&2; exit 1; }
+	function __error() { printf -- "$@" >&2; printf '\n' >&2; exit 1; }
+	function __warn() { printf -- "$@" >&2; printf '\n' >&2; }
+	function __create_temporary_file() { mktemp; }
 fi
 
 if [[ "$(type -t "__info")" != "function" ]]; then
