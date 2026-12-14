@@ -99,14 +99,6 @@ function run_handlers() {
 #
 # The parent sources handler-result.tmp after a successful run.
 
-# mark_sourced_for_parent — call from a handler to record a sourced file
-# in the parent after the subshell exits.
-function mark_sourced_for_parent() {
-	local real="$1"
-	[[ -z "${handler_result_file:-}" ]] && return 0
-	printf 'sourced_files["%s"]=1\n' "$real" >> "$handler_result_file"
-}
-
 function check_and_run_handlers() {
 	__heading "Checking handlers"
 
