@@ -277,18 +277,7 @@ function reparse_requirements_from_sources() {
 	__info "re-parsed requirement pins from original sources"
 }
 
-function merge_bootstrapped_paths() { :; }  # section inside finalize_pin_and_dynamic
-function ensure_bootstrapped_pins() { :; }  # section inside finalize_pin_and_dynamic
-function merge_partials_into_live() { :; }  # section inside finalize_pin_and_dynamic
-
-function finalize_pin_and_dynamic() {
-	# On an explicit update with no selection, archive packages that are installed but no longer in any sources file.
-	# Bootstrapped packages stay: they were never listed in sources.
-	# A selective update does not prune.
-	if $explicit_update && (( ${#selected_packages[@]} == 0 )); then
-		cleanup_orphans
-	fi
-
+function source_remaining_handlers() {
 	# Source handlers for every remaining installed project, not only those seen in sources
 	local project path handler
 	for project in "${!installed_paths[@]}"; do
@@ -300,6 +289,9 @@ function finalize_pin_and_dynamic() {
 		source_handler_once "$project" "$handler"
 	done
 
+}
+
+function merge_bootstrapped_paths() {
 	# Merge bootstrapped-paths.export.tmp into the normal dynamic file, then remove it.
 	# Enrich each entry with commit and version comments so the export file
 	# matches the format produced by record_library for normal packages.
@@ -333,6 +325,9 @@ function finalize_pin_and_dynamic() {
 		rm -f -- "$runtime_file"
 	fi
 
+}
+
+function ensure_bootstrapped_pins() {
 	# Ensure every bootstrapped package has a pin entry, even if it was never
 	# listed in a sources file (e.g. the meta-package).
 	local project path settings page commit download
@@ -360,6 +355,9 @@ function finalize_pin_and_dynamic() {
 		__verbose "recorded pin for bootstrapped package %s" "$project"
 	done
 
+}
+
+function merge_partials_into_live() {
 	# Canonical intermediate representation for selective merges.
 	# Parse both the newly written partial and the existing file into associative
 	# arrays keyed by project name, then emit a stable, sorted result.
@@ -499,6 +497,20 @@ function finalize_pin_and_dynamic() {
 	commit_run
 
 
+}
+
+function finalize_pin_and_dynamic() {
+	# On an explicit update with no selection, archive packages that are installed but no longer in any sources file.
+	# Bootstrapped packages stay: they were never listed in sources.
+	# A selective update does not prune.
+	if $explicit_update && (( ${#selected_packages[@]} == 0 )); then
+		cleanup_orphans
+	fi
+
+	source_remaining_handlers
+	merge_bootstrapped_paths
+	ensure_bootstrapped_pins
+	merge_partials_into_live
 	__info "re-applying %s pin updates" "${#core_pin_updates[@]}"
 
 	local pin_project
@@ -513,6 +525,8 @@ function finalize_pin_and_dynamic() {
 	trap - "INT" "TERM"
 
 }
+
+
 
 
 function commit_run() {

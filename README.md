@@ -22,7 +22,7 @@ See in `examples/` for a working wrapper and configuration but it's discouraged.
 - **Staging**: New installs and updates are extracted into `state/staging/` and moved into the live tree only at commit. A crash before commit leaves the live tree unchanged.
 - **Recovery**: Incomplete extracts, unfinished commits, and unclean previous runs are detected via marker files and repaired on the next run.
 - **Safe updates**: Backs up previous installations, supports forced reinstalls, and handles core/bootstrapped libraries (exit 12 means re-source and re-run).
-- **Post-install handlers**: Sources handler scripts from `packages.control/<project>` and runs them in a subshell. A handler that must affect the parent writes assignments to `$handler_result_file` or calls `mark_sourced_for_parent`.
+- **Post-install handlers**: Sources handler scripts from `packages.control/<project>` and runs them in a subshell. This is a deliberate break from `library-archive/`, which ran handlers in the current shell. A handler that must affect the parent (set variables, `cd`, register further handlers) must write assignments to `$handler_result_file` or call `mark_sourced_for_parent`. Side effects that stay inside the subshell are discarded.
 - **Dynamic paths**: Writes `package-paths.export` with `__<project>_package_path` variables that point at the live install location.
 - **Conflict detection**: Detects version conflicts across the dependency tree.
 - **Cleanup**: Archives downloaded ZIPs and previous installations; removes orphaned packages on an explicit full update.
@@ -116,17 +116,17 @@ Metadata lines (`# key=value`) can set `tag`, `branch`, `sha256`, `installation_
 
 ## Layout of the installer
 
-The installer is split for maintenance:
+`bin/discouraged` sources `library/install-discouraged-packages`, which sources `library/utilities/`. `library-archive/` is the previous working monolith; it is the behavior baseline and is not part of the live layout.
 
 | File | Owns |
 |------|------|
-| `install-discouraged-packages` | Entry point `install_package`, path helpers, and the run outline. |
-| `library/requirement-resolution.bash` | URL, tag, branch, version resolution, `entry_resolve`. |
-| `library/install-state.bash` | `process_requirement`, queue, conflict checks, pending marks, recovery preamble, core update. |
-| `library/install-actions.bash` | Extract, backup, settings, staging, commit, `entry_extract`, `should_skip_install`. |
-| `library/pin-dynamic.bash` | Pin file, dynamic export, markers, rebuild, `commit_run`, `finalize_pin_and_dynamic`. |
-| `library/handlers.bash` | Handler discovery, subshell execution, `check_and_run_handlers`. |
-| `library/locks.bash` | flock acquire/release and stale-lock cleanup. |
-| `bootstrap-inject-package` | Installs core packages before the main library exists. |
+| `library/install-discouraged-packages` | Entry point `install_package`, path helpers, and the run outline. |
+| `library/bootstrap-inject-package` | Installs core packages before the main library exists. |
+| `library/utilities/requirement-resolution.bash` | URL, tag, branch, version resolution, `entry_resolve`. |
+| `library/utilities/install-state.bash` | `process_requirement`, queue, conflict checks, pending marks, recovery preamble, `perform_core_updates`. |
+| `library/utilities/install-actions.bash` | Extract, backup, settings, staging, commit, `entry_extract`, `should_skip_install`. |
+| `library/utilities/pin-dynamic.bash` | Pin file, dynamic export, markers, rebuild, `commit_run`, `finalize_pin_and_dynamic`. |
+| `library/utilities/handlers.bash` | Handler discovery, subshell execution, `check_and_run_handlers`. |
+| `library/utilities/locks.bash` | flock acquire/release and stale-lock cleanup. |
 
 Shared state between the installer and the bootstrapper (`installation_root`, `installed_paths`, and the `__…_package_path` variables) stays global so the two can cooperate.

@@ -43,7 +43,6 @@ if [[ -d "$_lib_dir" ]]; then
 	source -- "$_lib_dir/install-actions.bash"
 	source -- "$_lib_dir/pin-dynamic.bash"
 	source -- "$_lib_dir/handlers.bash"
-	source -- "$_lib_dir/core-update.bash"
 fi
 unset _lib_dir
 
@@ -218,55 +217,7 @@ function bootstrap_core() {
 	bootstrap_inject_package "https://github.com/freywald/sourcetree-datafile-format" "$installation_root/core"
 }
 
-function install_package() {
-
-	# --- orchestration outline ---
-	# 1. parse args & reset state
-	# 2. acquire locks (locks.bash; stale locks removed)
-	# 3. bootstrap + load sourcetree
-	# 4. decide sources file (pin vs sources)
-	# 5. perform_core_updates (may return EXIT_REBOOT)
-	# 6. process queue via process_requirement
-	# 7. commit_run (packages, then pin/dynamic)
-	# 8. cleanup_orphans (selective runs skip this)
-	# 9. run_handlers
-	# 10. release locks
-	# --- end outline ---
-
-	print_sources=false
-	local explicit_update=false
-	selected_packages=()
-
-		parse_install_args "$@"
-	set --
-
-	reset_run_state
-	seed_wanted
-
-	installation_root="${installation_root%"/"}"
-
-	if [[ -z "$installation_root" ]]; then
-		__error "installation_root is empty or not set"
-		local_exit_failsafe
-	fi
-
-	# Concurrency locks
-	if ! declare -F acquire_install_locks >/dev/null; then
-		__error "acquire_install_locks is missing (library/locks.bash not sourced)"
-		local_exit_failsafe
-	fi
-	acquire_install_locks
-
-		prepare_recovery
-
-	local relative_path
-	relative_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-	if [[ -z "${BOOTSTRAPPER_LOADED:-}" ]]; then
-		bootstrap_core
-	fi
-	__require_once "$__sourcetree_datafile_format_package_path/library/sourcetree-datafile-format"
-
+function load_paths_and_offer_updates() {
 	input_file="$(__normalize_path_slashes "$installation_root/$SOURCES_FILE")"
 	pinned_file="$(__normalize_path_slashes "$installation_root/$PINNED_FILE")"
 	zip_archive_directory="$(__normalize_path_slashes "$installation_root/$ARCHIVE_DOWNLOADS_DIRECTORY/")"
@@ -409,6 +360,59 @@ function install_package() {
 			fi
 		fi
 	fi
+
+}
+
+function install_package() {
+
+	# --- orchestration outline ---
+	# 1. parse args & reset state
+	# 2. acquire locks (locks.bash; stale locks removed)
+	# 3. bootstrap + load sourcetree
+	# 4. decide sources file (pin vs sources)
+	# 5. perform_core_updates (may return EXIT_REBOOT)
+	# 6. process queue via process_requirement
+	# 7. commit_run (packages, then pin/dynamic)
+	# 8. cleanup_orphans (selective runs skip this)
+	# 9. run_handlers
+	# 10. release locks
+	# --- end outline ---
+
+	print_sources=false
+	local explicit_update=false
+	selected_packages=()
+
+		parse_install_args "$@"
+	set --
+
+	reset_run_state
+	seed_wanted
+
+	installation_root="${installation_root%"/"}"
+
+	if [[ -z "$installation_root" ]]; then
+		__error "installation_root is empty or not set"
+		local_exit_failsafe
+	fi
+
+	# Concurrency locks
+	if ! declare -F acquire_install_locks >/dev/null; then
+		__error "acquire_install_locks is missing (library/locks.bash not sourced)"
+		local_exit_failsafe
+	fi
+	acquire_install_locks
+
+		prepare_recovery
+
+	local relative_path
+	relative_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+	if [[ -z "${BOOTSTRAPPER_LOADED:-}" ]]; then
+		bootstrap_core
+	fi
+	__require_once "$__sourcetree_datafile_format_package_path/library/sourcetree-datafile-format"
+
+	load_paths_and_offer_updates
 
 	if ! perform_core_updates; then
 		return $?

@@ -353,13 +353,8 @@ function perform_core_updates() {
 }
 
 
-function process_requirement() {
-	# Steps per entry: identify → resolve → skip-or-stage → extract → record → enqueue
-	# Paths come from decide_paths. Commit happens later in commit_run.
-
-	file="$1" depth="$2" requester="${3:-"top-level"}"
-
-	# Normalize so // and trailing slashes do not create duplicate entries
+function parse_sources_into_tree() {
+	# Uses file, depth, requester. Returns 1 if already processed (caller should return).
 	file="$(__normalize_path_slashes "$file")"
 	file="${file%/}"
 
@@ -377,7 +372,7 @@ function process_requirement() {
 
 	# Skip a sources file that has already been processed this run
 	if [[ -n "${processed_files["$file"]-}" ]]; then
-		return 0
+		return 1
 	fi
 	processed_files["$file"]=1
 
@@ -406,6 +401,10 @@ function process_requirement() {
 	generate_tree
 	__info "Generating tree… done."
 
+	return 0
+}
+
+function process_tree_entries() {
 	local key
 	for key in "${tree_order[@]}"; do
 		local name type value
@@ -564,6 +563,15 @@ function process_requirement() {
 }
 
 
+
+
+
+function process_requirement() {
+	# Steps per entry: identify → resolve → skip-or-stage → extract → record → enqueue
+	file="$1" depth="$2" requester="${3:-"top-level"}"
+	parse_sources_into_tree || return 0
+	process_tree_entries
+}
 
 function decide_source_file() {
 	source_file="$input_file"
