@@ -1,8 +1,6 @@
 # shell-discouraged-mispackager
 
-```
-It's discouraged!
-```
+*It's discouraged!*
 
 ## Overview
 
@@ -103,30 +101,3 @@ https://github.com/freywald/ex10dead-common-library
 ```
 
 Metadata lines (`# key=value`) can set `tag`, `branch`, `sha256`, `installation_path`, and others.
-
-## Exit codes
-
-| Code | Meaning |
-|------|---------|
-| 0 | Success. |
-| 1 | Failure (missing requirement, download error, conflict, …). |
-| 11 | Bootstrap script was replaced; restart so the new on-disk copy is sourced once. |
-| 12 | Core packages updated; re-source and re-run. |
-| 130 / 143 | Interrupted. Staging is discarded; state files are restored. |
-
-## Layout of the installer
-
-`bin/discouraged` sources `library/install-discouraged-packages`, which sources `library/utilities/`. `library-archive/` is the previous working monolith; it is the behavior baseline and is not part of the live layout.
-
-| File | Owns |
-|------|------|
-| `library/install-discouraged-packages` | Entry point `install_package`, path helpers, and the run outline. |
-| `library/bootstrap-inject-package` | Installs core packages before the main library exists. |
-| `library/utilities/requirement-resolution.bash` | URL, tag, branch, version resolution, `entry_resolve`. |
-| `library/utilities/install-state.bash` | `process_requirement`, queue, conflict checks, pending marks, recovery preamble, `perform_core_updates`. |
-| `library/utilities/install-actions.bash` | Extract, backup, settings, staging, commit, `entry_extract`, `should_skip_install`. |
-| `library/utilities/pin-dynamic.bash` | Pin file, dynamic export, markers, rebuild, `commit_run`, `finalize_pin_and_dynamic`. |
-| `library/utilities/handlers.bash` | Handler discovery, subshell execution, `check_and_run_handlers`. |
-| `library/utilities/locks.bash` | flock acquire/release and stale-lock cleanup. |
-
-Shared state between the installer and the bootstrapper (`installation_root`, `installed_paths`, and the `__…_package_path` variables) stays global so the two can cooperate.

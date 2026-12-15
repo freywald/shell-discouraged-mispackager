@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# copy to any project that uses discouraged, this calls discouraged in the package installation root and runs the package mananger or executes any program installed as a package
+
+set -o errtrace -o pipefail -o noclobber -o nounset
+shopt -s inherit_errexit nullglob dotglob
+shopt -s expand_aliases
+set -o errexit
+
+# configuration start
+
+source -- "bin/configuration"
+
+# configuration end
+
+# script task start
+
+PACKAGES_INSTALLATION_ROOT="$installation_root" ./"$installation_root/core/shell_discouraged_mispackager/bin/discouraged" "$@"
