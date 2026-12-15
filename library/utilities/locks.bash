@@ -21,7 +21,6 @@ function remove_stale_lock() {
 # locks — see header for purpose and shared state
 
 # locks.bash — concurrency locks for the installer
-
 function acquire_install_locks() {
 	remove_stale_lock "$installation_root/install.lock"
 	remove_stale_lock "$installation_root/$PINNED_FILE.lock"

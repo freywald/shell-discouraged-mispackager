@@ -209,7 +209,6 @@ function prepare_recovery() {
 
 }
 
-
 function perform_core_updates() {
 	local rebooted=false
 	local -a core_failures=()
@@ -351,7 +350,6 @@ function perform_core_updates() {
 	fi
 	return 0
 }
-
 
 function parse_sources_into_tree() {
 	# Uses file, depth, requester. Returns 1 if already processed (caller should return).
@@ -562,10 +560,6 @@ function process_tree_entries() {
 	done
 }
 
-
-
-
-
 function process_requirement() {
 	# Steps per entry: identify → resolve → skip-or-stage → extract → record → enqueue
 	file="$1" depth="$2" requester="${3:-"top-level"}"
@@ -603,7 +597,6 @@ function decide_source_file() {
 	queue+=("$source_file"$'\t'"0")
 }
 
-
 function process_queue() {
 	while ((${#queue[@]} > 0)); do
 		entry="${queue[0]}"
@@ -618,7 +611,6 @@ function process_queue() {
 		process_requirement "$file" "$depth" "$requester"
 	done
 }
-
 
 function parse_install_args() {
 	while (($# > 0)); do

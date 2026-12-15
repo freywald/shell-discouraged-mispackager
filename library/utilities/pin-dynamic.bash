@@ -44,6 +44,7 @@ function update_pin_commit() {
 
 	mv -f -- "$temporary" "$pinned_file"
 }
+
 function record_library() {
 	if grep -q -- "^__${requirement_project}_package_path=" "$dynamic_partial"; then
 		return 0
@@ -493,10 +494,7 @@ function merge_partials_into_live() {
 		fi
 	fi
 
-
 	commit_run
-
-
 }
 
 function finalize_pin_and_dynamic() {
@@ -523,11 +521,7 @@ function finalize_pin_and_dynamic() {
 	fi
 
 	trap - "INT" "TERM"
-
 }
-
-
-
 
 function commit_run() {
 	if declare -F commit_staged_packages >/dev/null; then

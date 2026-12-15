@@ -22,4 +22,48 @@ __enable_error_handler
 
 source -- "$__shell_discouraged_mispackager_package_path/library/install-discouraged-packages"
 
-install_package "$@"
+run_package_name=""
+run_executable=""
+install_package=false
+
+function show_help(){
+	__warn "unknown command"
+	#@ fixme
+	exit 1
+}
+
+arguments=()
+while (($# > 0)); do
+	if [[ "$1" == "--run" ]]; then
+		run_package_name="$2"
+
+		if [[ "${3:-}" == "--name" ]]; then
+			run_executable="$4"
+			shift 2 ||__expression_may_fail
+		else
+			run_executable="$run_package_name"
+		fi
+
+		shift 2 ||__expression_may_fail
+	elif [[ "$1" == "--install" ]]; then
+         install_package=true
+         shift ||__expression_may_fail
+	else
+		arguments+=("$1")
+		shift ||__expression_may_fail
+	fi
+done
+set -- "${arguments[@]}"
+
+if [[ -n "$run_package_name" ]]; then
+	executable_file="$installation_root/user/$run_package_name/bin/$run_executable"
+	if [[ -x "$executable_file" ]]; then
+		PACKAGES_INSTALLATION_ROOT="$installation_root" ./"$executable_file" "$@"
+	else
+		__warn "File %s is not executable or does not exist.\nPath: %s" "$run_executable" "./$executable_file $*"
+	fi
+elif $install_package; then
+	install_package "$@"
+else
+	show_help
+fi

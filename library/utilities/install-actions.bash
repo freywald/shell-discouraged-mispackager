@@ -89,7 +89,6 @@ function extract_zip() {
 	[[ -d "$temporary_directory" ]] && rm -rf -- "$temporary_directory"
 }
 
-
 function archive_zip() {
 	local zip="$1" stem="$2"
 	mkdir --parents -- "$zip_archive_directory"
@@ -155,7 +154,6 @@ function abandon_partial() {
 	fi
 	exit "$status"
 }
-
 
 function restore_state_backup() {
 	local root="$1" backup="$2"
@@ -348,7 +346,6 @@ function entry_extract() {
 		__info "installed %s to %s" "$project" "$target_package_path"
 }
 
-
 function entry_skip_or_stage() {
 		# --- step: record and choose paths ---
 		record_pin
@@ -408,7 +405,6 @@ function entry_skip_or_stage() {
 		fi
 
 }
-
 
 function should_skip_install() {
 	local project="$1" path="$2"

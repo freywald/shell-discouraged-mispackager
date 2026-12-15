@@ -239,6 +239,7 @@ function entry_resolve() {
 		__error "cannot parse requirement %s in %s" "$value" "$file"
 		local_exit_failsafe
 	fi
+
 	local entry_tag entry_branch entry_sha256
 	entry_tag="$(get_metadata "tag" "$key_name")" || entry_tag=""
 	entry_branch="$(get_metadata "branch" "$key_name")" || entry_branch=""
@@ -262,6 +263,7 @@ function entry_resolve() {
 	if (( depth == 0 )) || $update_to_any_depth; then
 		apply_force_download_newer
 	fi
+
 	notify_newer
 	local identity
 	identity="$(requirement_identity)"

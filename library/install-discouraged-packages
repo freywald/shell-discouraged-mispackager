@@ -35,17 +35,16 @@ function local_exit_failsafe() { __exit_failsafe; exit 1; }
 
 # Library sources (split by functional independence)
 # These are sourced relative to this file's directory when present.
-_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/utilities"
-if [[ -d "$_lib_dir" ]]; then
-	source -- "$_lib_dir/locks.bash"
-	source -- "$_lib_dir/requirement-resolution.bash"
-	source -- "$_lib_dir/install-state.bash"
-	source -- "$_lib_dir/install-actions.bash"
-	source -- "$_lib_dir/pin-dynamic.bash"
-	source -- "$_lib_dir/handlers.bash"
+_library_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/utilities"
+if [[ -d "$_library_dir" ]]; then
+	source -- "$_library_dir/locks.bash"
+	source -- "$_library_dir/requirement-resolution.bash"
+	source -- "$_library_dir/install-state.bash"
+	source -- "$_library_dir/install-actions.bash"
+	source -- "$_library_dir/pin-dynamic.bash"
+	source -- "$_library_dir/handlers.bash"
 fi
-unset _lib_dir
-
+unset _library_dir
 
 # task start
 
@@ -114,7 +113,6 @@ function settings_value() {
 	sed -n "s/^[[:space:]]*- $key: //p" -- "$file" | head -n 1
 }
 
-
 # decide_paths — return live and staging paths for a project.
 # Prints "live<TAB>staging".
 function decide_paths() {
@@ -132,10 +130,12 @@ function decide_paths() {
 	fi
 	printf '%s\t%s\n' "$live" "$staging"
 }
+
 function entry_identify() {
 	# project/value already set by the caller from the tree
 	__info "Requirement: %s" "$value"
 }
+
 # should_skip_install — single decision for "already installed, do not touch".
 # Considers directory, settings, same_install, and handler-pending (array + on-disk).
 # commit_run — packages first, then pin/dynamic, then markers.
@@ -149,7 +149,6 @@ function seed_wanted() {
 		wanted["$sel"]=1
 	done
 }
-
 
 function reset_run_state() {
 	if ! $explicit_update; then
@@ -364,7 +363,6 @@ function load_paths_and_offer_updates() {
 }
 
 function install_package() {
-
 	# --- orchestration outline ---
 	# 1. parse args & reset state
 	# 2. acquire locks (locks.bash; stale locks removed)
@@ -382,7 +380,7 @@ function install_package() {
 	local explicit_update=false
 	selected_packages=()
 
-		parse_install_args "$@"
+	parse_install_args "$@"
 	set --
 
 	reset_run_state
@@ -402,7 +400,7 @@ function install_package() {
 	fi
 	acquire_install_locks
 
-		prepare_recovery
+	prepare_recovery
 
 	local relative_path
 	relative_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -425,7 +423,7 @@ function install_package() {
 
 	# Decide which sources file to use for the package queue.
 	# A post-reboot call (explicit_update=false) always prefers the pin file.
-		decide_source_file
+	decide_source_file
 
 	# Also seed with sources from every already-installed package.
 	seed_installed_queue
@@ -433,7 +431,7 @@ function install_package() {
 
 	finalize_pin_and_dynamic
 
-		check_and_run_handlers
+	check_and_run_handlers
 
 	release_install_locks
 }
