@@ -22,7 +22,7 @@ See in `examples/` for a working wrapper and configuration but it's discouraged.
 - **Staging**: New installs and updates are extracted into `state/staging/` and moved into the live tree only at commit. A crash before commit leaves the live tree unchanged.
 - **Recovery**: Incomplete extracts, unfinished commits, and unclean previous runs are detected via marker files and repaired on the next run.
 - **Safe updates**: Backs up previous installations, supports forced reinstalls, and handles core/bootstrapped libraries (exit 12 means re-source and re-run).
-- **Post-install handlers**: Sources handler scripts from `packages.control/<project>` and runs them in a subshell. This is a deliberate break from `library-archive/`, which ran handlers in the current shell. A handler that must affect the parent (set variables, `cd`, register further handlers) must write assignments to `$handler_result_file`. Side effects that stay inside the subshell are discarded.
+- **Post-install handlers**: Sources handler scripts from `packages.control/<project>` and runs them in a subshell. This is a deliberate break from `library-archive/`, which ran handlers in the current shell. A handler that must affect the parent (set variables, `cd`, register further handlers) must write assignments to `$handler_bridge_file`. Side effects that stay inside the subshell are discarded.
 - **Dynamic paths**: Writes `package-paths.export` with `__<project>_package_path` variables that point at the live install location.
 - **Conflict detection**: Detects version conflicts across the dependency tree.
 - **Cleanup**: Archives downloaded ZIPs and previous installations; removes orphaned packages on an explicit full update.

@@ -54,7 +54,7 @@ function run_handlers() {
 		status=0
 		# Subshell: handler may cd and set variables; only the result file comes back
 		(
-			export handler_result_file="$result_file"
+			export handler_bridge_file="$result_file"
 			"$function_name"
 		) || status="$(__abort_on_interrupt "$?")"
 
@@ -93,7 +93,7 @@ function run_handlers() {
 #       # cd is fine; it stays inside the subshell
 #       cd "$__ex10dead_common_library_package_path/" || return 1
 #       # Pass the mark back to the parent
-#       printf 'sourced_files["%s"]=1\n' "$real" >> "${handler_result_file:-/dev/null}"
+#       printf 'sourced_files["%s"]=1\n' "$real" >> "${handler_bridge_file:-/dev/null}"
 #       return 0
 #   }
 #
